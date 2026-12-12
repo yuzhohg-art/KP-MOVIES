@@ -1,0 +1,282 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account profile, role, and account status for KP Movies.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 1024 },
+        "photoStoragePath": { "type": "string", "maxLength": 512 },
+        "bannerURL": { "type": "string", "maxLength": 1024 },
+        "bannerStoragePath": { "type": "string", "maxLength": 512 },
+        "bio": { "type": "string", "maxLength": 240 },
+        "accentColor": { "type": "string", "maxLength": 32 },
+        "profileCustomized": { "type": "boolean" },
+        "onboardingCompleted": { "type": "boolean" },
+        "favoriteGenres": { "type": "array", "description": "Preferred genres picked during onboarding (max 8)." },
+        "favoriteCountries": { "type": "array", "description": "Preferred cinema countries picked during onboarding (max 7)." },
+        "role": { "type": "string", "enum": ["super_admin", "admin", "user"] },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "preferredLanguage": { "type": "string", "enum": ["en", "so"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "lastActiveAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "photoURL", "role", "status", "preferredLanguage", "createdAt", "lastActiveAt"]
+    },
+    "DeletedAccount": {
+      "title": "DeletedAccount",
+      "description": "Tombstone record preventing permanently deleted accounts from re-registering automatically.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 254 },
+        "deletedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reason": { "type": "string", "maxLength": 300 },
+        "deletedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "deletedBy", "reason", "deletedAt"]
+    },
+    "Movie": {
+      "title": "Movie",
+      "description": "Complete feature movie entry with cover artwork, Firebase Storage video stream, optional subtitles, country, and genre.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "titleSo": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 2500 },
+        "descriptionSo": { "type": "string", "minLength": 1, "maxLength": 2500 },
+        "country": {
+          "type": "string",
+          "enum": ["Indian", "American", "Korean", "Japanese", "Chinese", "Turkish", "Other"]
+        },
+        "genre": {
+          "type": "string",
+          "enum": ["Action", "Romance", "Comedy", "Horror", "Adventure", "Drama", "Sci-Fi", "Other"]
+        },
+        "releaseYear": { "type": "number" },
+        "language": { "type": "string", "maxLength": 80 },
+        "durationLabel": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "coverImage": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "coverStoragePath": { "type": "string", "maxLength": 512 },
+        "bannerImage": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "videoUrl": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "videoStoragePath": { "type": "string", "maxLength": 512 },
+        "qualityUrls": { "type": "object", "description": "Optional quality stream URLs keyed by auto, 144p, 240p, 360p, 480p, 720p, 1080p, 1440p, 2160p." },
+        "subtitleUrl": { "type": "string", "maxLength": 1024 },
+        "subtitleStoragePath": { "type": "string", "maxLength": 512 },
+        "subtitleLabel": { "type": "string", "maxLength": 80 },
+        "ratingAvg": { "type": "number" },
+        "ratingCount": { "type": "number" },
+        "totalViews": { "type": "number" },
+        "featured": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "title",
+        "titleSo",
+        "description",
+        "descriptionSo",
+        "country",
+        "genre",
+        "releaseYear",
+        "durationLabel",
+        "coverImage",
+        "bannerImage",
+        "videoUrl",
+        "ratingAvg",
+        "ratingCount",
+        "totalViews",
+        "featured",
+        "published",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WatchProgress": {
+      "title": "WatchProgress",
+      "description": "User watch progress and Continue Watching playback position per movie.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "movieId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "movieTitle": { "type": "string", "maxLength": 160 },
+        "movieTitleSo": { "type": "string", "maxLength": 160 },
+        "coverImage": { "type": "string", "maxLength": 1024 },
+        "positionSeconds": { "type": "number" },
+        "durationSeconds": { "type": "number" },
+        "completed": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "movieId",
+        "movieTitle",
+        "movieTitleSo",
+        "coverImage",
+        "positionSeconds",
+        "durationSeconds",
+        "completed",
+        "updatedAt"
+      ]
+    },
+    "Favorite": {
+      "title": "Favorite",
+      "description": "User personal favorite movie bookmark.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "movieId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "movieId", "createdAt"]
+    },
+    "Rating": {
+      "title": "Rating",
+      "description": "User 1-to-5 star rating for a movie.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "movieId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "score": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "movieId", "score", "createdAt", "updatedAt"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "User comment or reply on a movie with likes, reports, and moderation status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "movieId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "parentId": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "authorPhoto": { "type": "string", "maxLength": 1024 },
+        "content": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "likesCount": { "type": "number" },
+        "reportsCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["visible", "hidden"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "movieId", "userId", "authorName", "authorPhoto", "content", "status", "createdAt"]
+    },
+    "CommentReaction": {
+      "title": "CommentReaction",
+      "description": "User like or report record on a comment.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "commentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reason": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "commentId", "createdAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Privacy-respecting recorded event for Super Admin and Admin activity analytics.",
+      "type": "object",
+      "properties": {
+        "eventType": {
+          "type": "string",
+          "enum": ["register", "login", "watch", "rate", "comment", "role_change", "status_change", "account_deleted", "account_restored"]
+        },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "movieId": { "type": "string", "maxLength": 128 },
+        "meta": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventType", "userId", "movieId", "meta", "createdAt"]
+    },
+    "MediaAsset": {
+      "title": "MediaAsset",
+      "description": "Metadata manifest for permanent chunked media stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "folder": { "type": "string", "enum": ["videos", "covers", "subtitles", "avatars", "banners"] },
+        "filename": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "contentType": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "totalBytes": { "type": "number" },
+        "chunkCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "folder", "filename", "contentType", "totalBytes", "chunkCount", "createdAt"]
+    },
+    "MediaChunk": {
+      "title": "MediaChunk",
+      "description": "Base64-encoded binary chunk belonging to a MediaAsset manifest.",
+      "type": "object",
+      "properties": {
+        "assetId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "index": { "type": "integer" },
+        "data": { "type": "string", "minLength": 1, "maxLength": 900000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["assetId", "ownerId", "index", "data", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles with PII (email) and server-enforced RBAC role and status."
+    },
+    "/deleted_accounts/{userId}": {
+      "schema": { "$ref": "#/entities/DeletedAccount" },
+      "description": "Super Admin tombstones for permanently deleted user accounts."
+    },
+    "/movies/{movieId}": {
+      "schema": { "$ref": "#/entities/Movie" },
+      "description": "Public movie streaming catalog uploaded by authorized KP Movies admins."
+    },
+    "/watch_progress/{progressId}": {
+      "schema": { "$ref": "#/entities/WatchProgress" },
+      "description": "User watch progress and Continue Watching state keyed by userId_movieId."
+    },
+    "/favorites/{favoriteId}": {
+      "schema": { "$ref": "#/entities/Favorite" },
+      "description": "User favorite movie bookmarks keyed by userId_movieId."
+    },
+    "/ratings/{ratingId}": {
+      "schema": { "$ref": "#/entities/Rating" },
+      "description": "User movie star ratings keyed by movieId_userId."
+    },
+    "/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/Comment" },
+      "description": "User comments and replies on movies with moderation visibility."
+    },
+    "/comment_likes/{likeId}": {
+      "schema": { "$ref": "#/entities/CommentReaction" },
+      "description": "Per-user comment likes keyed by commentId_userId."
+    },
+    "/comment_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/CommentReaction" },
+      "description": "Per-user comment abuse reports keyed by commentId_userId."
+    },
+    "/activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Recorded user registration, login, watch, and admin audit events."
+    },
+    "/media_assets/{assetId}": {
+      "schema": { "$ref": "#/entities/MediaAsset" },
+      "description": "Permanent Firestore-backed media manifest records for avatars, banners, posters, subtitles, and videos."
+    },
+    "/media_chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/MediaChunk" },
+      "description": "Chunked binary payloads keyed by assetId_index for permanent media hydration."
+    }
+  }
+}

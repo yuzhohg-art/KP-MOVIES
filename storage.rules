@@ -1,0 +1,53 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Movie videos: publicly streamable, permanent uploads up to 3 GB (3,221,225,472 bytes)
+    match /movies/{movieId}/{fileName} {
+      allow read: if true;
+      allow write: if request.auth != null
+        && request.auth.token.email_verified == true
+        && (
+          request.resource == null || (
+            request.resource.size <= 3221225472
+            && request.resource.contentType.matches('video/.*|application/octet-stream|application/vnd\\.apple\\.mpegurl|application/dash\\+xml')
+          )
+        );
+    }
+
+    // Movie cover / poster artwork: up to 25 MB
+    match /images/{allPaths=**} {
+      allow read: if true;
+      allow write: if request.auth != null
+        && request.auth.token.email_verified == true
+        && (
+          request.resource == null || (
+            request.resource.size <= 26214400
+            && request.resource.contentType.matches('image/.*')
+          )
+        );
+    }
+
+    // Optional subtitle tracks (.vtt / .srt): up to 10 MB
+    match /subtitles/{movieId}/{fileName} {
+      allow read: if true;
+      allow write: if request.auth != null
+        && request.auth.token.email_verified == true
+        && (
+          request.resource == null || request.resource.size <= 10485760
+        );
+    }
+
+    // Discord-style user profile avatars & banners: owner-scoped, up to 25 MB
+    match /profiles/{userId}/{fileName} {
+      allow read: if true;
+      allow write: if request.auth != null
+        && request.auth.uid == userId
+        && (
+          request.resource == null || (
+            request.resource.size <= 26214400
+            && request.resource.contentType.matches('image/.*')
+          )
+        );
+    }
+  }
+}

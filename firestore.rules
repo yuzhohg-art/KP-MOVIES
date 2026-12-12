@@ -1,0 +1,615 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Global Helpers
+    // =========================================================================
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSuperAdminEmail() {
+      return isEmailVerified() && request.auth.token.email == 'akai905149657@gmail.com';
+    }
+
+    function userExists(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid));
+    }
+
+    function userData(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data;
+    }
+
+    function isDeletedAccount(uid) {
+      return exists(/databases/$(database)/documents/deleted_accounts/$(uid));
+    }
+
+    function isSuperAdmin() {
+      return isSuperAdminEmail() && !isDeletedAccount(request.auth.uid);
+    }
+
+    function isAdmin() {
+      return isEmailVerified()
+        && !isDeletedAccount(request.auth.uid)
+        && userExists(request.auth.uid)
+        && userData(request.auth.uid).role == 'admin'
+        && userData(request.auth.uid).status == 'active';
+    }
+
+    function isAdminOrSuper() {
+      return isSuperAdmin() || isAdmin();
+    }
+
+    function isActiveUser() {
+      return isEmailVerified()
+        && !isDeletedAccount(request.auth.uid)
+        && userExists(request.auth.uid)
+        && userData(request.auth.uid).status == 'active';
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // =========================================================================
+    // Validation Blueprints
+    // =========================================================================
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'photoURL',
+          'role', 'status', 'preferredLanguage', 'createdAt', 'lastActiveAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'photoURL',
+          'photoStoragePath', 'bannerURL', 'bannerStoragePath',
+          'bio', 'accentColor', 'profileCustomized',
+          'onboardingCompleted', 'favoriteGenres', 'favoriteCountries',
+          'role', 'status', 'preferredLanguage', 'createdAt', 'lastActiveAt'
+        ])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.photoURL is string && data.photoURL.size() <= 1024
+        && (!('photoStoragePath' in data) || (data.photoStoragePath is string && data.photoStoragePath.size() <= 512))
+        && (!('bannerURL' in data) || (data.bannerURL is string && data.bannerURL.size() <= 1024))
+        && (!('bannerStoragePath' in data) || (data.bannerStoragePath is string && data.bannerStoragePath.size() <= 512))
+        && (!('bio' in data) || (data.bio is string && data.bio.size() <= 240))
+        && (!('accentColor' in data) || (data.accentColor is string && data.accentColor.size() <= 32))
+        && (!('profileCustomized' in data) || data.profileCustomized is bool)
+        && (!('onboardingCompleted' in data) || data.onboardingCompleted is bool)
+        && (!('favoriteGenres' in data) || (
+          data.favoriteGenres is list
+          && data.favoriteGenres.size() <= 8
+          && data.favoriteGenres.hasOnly(['Action', 'Romance', 'Comedy', 'Horror', 'Adventure', 'Drama', 'Sci-Fi', 'Other'])
+        ))
+        && (!('favoriteCountries' in data) || (
+          data.favoriteCountries is list
+          && data.favoriteCountries.size() <= 7
+          && data.favoriteCountries.hasOnly(['Indian', 'American', 'Korean', 'Japanese', 'Chinese', 'Turkish', 'Other'])
+        ))
+        && data.role in ['super_admin', 'admin', 'user']
+        && data.status in ['active', 'suspended']
+        && data.preferredLanguage in ['en', 'so']
+        && data.createdAt is timestamp
+        && data.lastActiveAt is timestamp;
+    }
+
+    function isValidDeletedAccount(data) {
+      return data.keys().hasAll(['uid', 'email', 'deletedBy', 'reason', 'deletedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'deletedBy', 'reason', 'deletedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && isValidId(data.deletedBy)
+        && data.reason is string && data.reason.size() <= 300
+        && data.deletedAt is timestamp;
+    }
+
+    function isValidMovie(data) {
+      return data.keys().hasAll([
+          'id', 'title', 'titleSo', 'description', 'descriptionSo',
+          'country', 'genre', 'releaseYear', 'durationLabel',
+          'coverImage', 'bannerImage', 'videoUrl',
+          'ratingAvg', 'ratingCount', 'totalViews',
+          'featured', 'published', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'titleSo', 'description', 'descriptionSo',
+          'country', 'genre', 'releaseYear', 'language', 'durationLabel',
+          'coverImage', 'coverStoragePath', 'bannerImage',
+          'videoUrl', 'videoStoragePath', 'qualityUrls',
+          'subtitleUrl', 'subtitleStoragePath', 'subtitleLabel',
+          'ratingAvg', 'ratingCount', 'totalViews',
+          'featured', 'published', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.titleSo is string && data.titleSo.size() >= 1 && data.titleSo.size() <= 160
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 2500
+        && data.descriptionSo is string && data.descriptionSo.size() >= 1 && data.descriptionSo.size() <= 2500
+        && data.country in ['Indian', 'American', 'Korean', 'Japanese', 'Chinese', 'Turkish', 'Other']
+        && data.genre in ['Action', 'Romance', 'Comedy', 'Horror', 'Adventure', 'Drama', 'Sci-Fi', 'Other']
+        && data.releaseYear is number && data.releaseYear >= 1950 && data.releaseYear <= 2100
+        && (!('language' in data) || (data.language is string && data.language.size() <= 80))
+        && data.durationLabel is string && data.durationLabel.size() >= 1 && data.durationLabel.size() <= 24
+        && data.coverImage is string && data.coverImage.size() >= 1 && data.coverImage.size() <= 1024
+        && (!('coverStoragePath' in data) || (data.coverStoragePath is string && data.coverStoragePath.size() <= 512))
+        && data.bannerImage is string && data.bannerImage.size() >= 1 && data.bannerImage.size() <= 1024
+        && data.videoUrl is string && data.videoUrl.size() >= 1 && data.videoUrl.size() <= 1024
+        && (!('videoStoragePath' in data) || (data.videoStoragePath is string && data.videoStoragePath.size() <= 512))
+        && (!('qualityUrls' in data) || (
+          data.qualityUrls is map
+          && data.qualityUrls.keys().hasOnly([
+            'auto', '144p', '240p', '360p', '480p', '720p', '1080p', '1440p', '2160p'
+          ])
+        ))
+        && (!('subtitleUrl' in data) || (data.subtitleUrl is string && data.subtitleUrl.size() <= 1024))
+        && (!('subtitleStoragePath' in data) || (data.subtitleStoragePath is string && data.subtitleStoragePath.size() <= 512))
+        && (!('subtitleLabel' in data) || (data.subtitleLabel is string && data.subtitleLabel.size() <= 80))
+        && data.ratingAvg is number && data.ratingAvg >= 0 && data.ratingAvg <= 5
+        && data.ratingCount is number && data.ratingCount >= 0
+        && data.totalViews is number && data.totalViews >= 0
+        && data.featured is bool
+        && data.published is bool
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWatchProgress(data) {
+      return data.keys().hasAll([
+          'userId', 'movieId', 'movieTitle', 'movieTitleSo',
+          'coverImage', 'positionSeconds', 'durationSeconds', 'completed', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'movieId', 'movieTitle', 'movieTitleSo',
+          'coverImage', 'positionSeconds', 'durationSeconds', 'completed', 'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && isValidId(data.movieId)
+        && data.movieTitle is string && data.movieTitle.size() <= 160
+        && data.movieTitleSo is string && data.movieTitleSo.size() <= 160
+        && data.coverImage is string && data.coverImage.size() <= 1024
+        && data.positionSeconds is number && data.positionSeconds >= 0 && data.positionSeconds <= 86400
+        && data.durationSeconds is number && data.durationSeconds >= 0 && data.durationSeconds <= 86400
+        && data.completed is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFavorite(data) {
+      return data.keys().hasAll(['userId', 'movieId', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'movieId', 'createdAt'])
+        && isValidId(data.userId)
+        && isValidId(data.movieId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRating(data) {
+      return data.keys().hasAll(['userId', 'movieId', 'score', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'movieId', 'score', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && isValidId(data.movieId)
+        && data.score is number && data.score >= 1 && data.score <= 5
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidComment(data) {
+      return data.keys().hasAll([
+          'id', 'movieId', 'userId',
+          'authorName', 'authorPhoto', 'content', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'movieId', 'parentId', 'userId',
+          'authorName', 'authorPhoto', 'content', 'likesCount', 'reportsCount',
+          'status', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.movieId)
+        && (!('parentId' in data) || (data.parentId is string && data.parentId.size() <= 128))
+        && isValidId(data.userId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120
+        && data.authorPhoto is string && data.authorPhoto.size() <= 1024
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 1000
+        && (!('likesCount' in data) || (data.likesCount is number && data.likesCount >= 0))
+        && (!('reportsCount' in data) || (data.reportsCount is number && data.reportsCount >= 0))
+        && data.status in ['visible', 'hidden']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCommentReaction(data) {
+      return data.keys().hasAll(['userId', 'commentId', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'commentId', 'reason', 'createdAt'])
+        && isValidId(data.userId)
+        && isValidId(data.commentId)
+        && (!('reason' in data) || (data.reason is string && data.reason.size() <= 300))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll(['eventType', 'userId', 'movieId', 'meta', 'createdAt'])
+        && data.keys().hasOnly(['eventType', 'userId', 'movieId', 'meta', 'createdAt'])
+        && data.eventType in [
+          'register', 'login', 'watch', 'rate', 'comment',
+          'role_change', 'status_change', 'account_deleted', 'account_restored'
+        ]
+        && isValidId(data.userId)
+        && data.movieId is string && data.movieId.size() <= 128
+        && data.meta is string && data.meta.size() <= 160
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMediaAsset(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'folder', 'filename', 'contentType',
+          'totalBytes', 'chunkCount', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'folder', 'filename', 'contentType',
+          'totalBytes', 'chunkCount', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.folder in ['videos', 'covers', 'subtitles', 'avatars', 'banners']
+        && data.filename is string && data.filename.size() >= 1 && data.filename.size() <= 128
+        && data.contentType is string && data.contentType.size() >= 1 && data.contentType.size() <= 120
+        && data.totalBytes is number && data.totalBytes >= 1 && data.totalBytes <= 23068672
+        && data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 45
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMediaChunk(data) {
+      return data.keys().hasAll(['assetId', 'ownerId', 'index', 'data', 'createdAt'])
+        && data.keys().hasOnly(['assetId', 'ownerId', 'index', 'data', 'createdAt'])
+        && isValidId(data.assetId)
+        && isValidId(data.ownerId)
+        && data.index is int && data.index >= 0 && data.index < 45
+        && data.data is string && data.data.size() >= 1 && data.data.size() <= 900000
+        && data.createdAt is timestamp;
+    }
+
+    // =========================================================================
+    // Collection Rules
+    // =========================================================================
+
+    match /test/connection {
+      allow get: if true;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdminOrSuper());
+      allow list: if isSignedIn() && (isAdminOrSuper() || resource.data.uid == request.auth.uid);
+
+      allow create: if isEmailVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && isOwner(userId)
+        && incoming().uid == userId
+        && incoming().email == request.auth.token.email
+        && !isDeletedAccount(userId)
+        && incoming().createdAt == request.time
+        && incoming().lastActiveAt == request.time
+        && incoming().status == 'active'
+        && (
+          (isSuperAdminEmail() && incoming().role == 'super_admin') ||
+          (!isSuperAdminEmail() && incoming().role == 'user')
+        );
+
+      allow update: if isEmailVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && (
+          (
+            isOwner(userId)
+            && !isDeletedAccount(userId)
+            && existing().status == 'active'
+            && incoming().role == existing().role
+            && incoming().status == existing().status
+            && incoming().lastActiveAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'photoURL', 'photoStoragePath',
+              'bannerURL', 'bannerStoragePath', 'bio', 'accentColor',
+              'profileCustomized', 'onboardingCompleted',
+              'favoriteGenres', 'favoriteCountries',
+              'lastActiveAt', 'preferredLanguage'
+            ])
+          )
+          ||
+          (
+            isSuperAdmin()
+            && userId != request.auth.uid
+            && existing().role != 'super_admin'
+            && incoming().role in ['user', 'admin']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status'])
+          )
+        );
+
+      allow delete: if isSuperAdmin()
+        && isValidId(userId)
+        && userId != request.auth.uid
+        && existing().role != 'super_admin';
+    }
+
+    match /deleted_accounts/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isSuperAdmin());
+      allow list: if isSuperAdmin();
+      allow create: if isSuperAdmin()
+        && isValidId(userId)
+        && userId != request.auth.uid
+        && isValidDeletedAccount(incoming())
+        && incoming().uid == userId
+        && incoming().deletedBy == request.auth.uid
+        && incoming().deletedAt == request.time;
+      allow update: if false;
+      allow delete: if isSuperAdmin() && isValidId(userId);
+    }
+
+    match /movies/{movieId} {
+      allow get: if isValidId(movieId) && (existing().published == true || isAdminOrSuper());
+      allow list: if resource.data.published == true || isAdminOrSuper();
+
+      allow create: if isAdminOrSuper()
+        && isValidId(movieId)
+        && isValidMovie(incoming())
+        && incoming().id == movieId
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isEmailVerified()
+        && isValidId(movieId)
+        && isValidMovie(incoming())
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdminOrSuper()
+          ||
+          (
+            isActiveUser()
+            && existing().published == true
+            && incoming().totalViews == existing().totalViews + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['totalViews', 'updatedAt'])
+          )
+          ||
+          (
+            isActiveUser()
+            && existing().published == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['ratingAvg', 'ratingCount', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdminOrSuper() && isValidId(movieId);
+    }
+
+    match /watch_progress/{progressId} {
+      allow get: if isSignedIn() && isValidId(progressId) && (existing().userId == request.auth.uid || isAdminOrSuper());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdminOrSuper());
+
+      allow create, update: if isActiveUser()
+        && isValidId(progressId)
+        && isValidWatchProgress(incoming())
+        && incoming().userId == request.auth.uid
+        && progressId == (request.auth.uid + '_' + incoming().movieId)
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isActiveUser()
+        && isValidId(progressId)
+        && existing().userId == request.auth.uid;
+    }
+
+    match /favorites/{favoriteId} {
+      allow get: if isSignedIn() && isValidId(favoriteId) && (existing().userId == request.auth.uid || isAdminOrSuper());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdminOrSuper());
+
+      allow create: if isActiveUser()
+        && isValidId(favoriteId)
+        && isValidFavorite(incoming())
+        && incoming().userId == request.auth.uid
+        && favoriteId == (request.auth.uid + '_' + incoming().movieId)
+        && exists(/databases/$(database)/documents/movies/$(incoming().movieId))
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isActiveUser()
+        && isValidId(favoriteId)
+        && existing().userId == request.auth.uid;
+    }
+
+    match /ratings/{ratingId} {
+      allow get: if isValidId(ratingId);
+      allow list: if true;
+
+      allow create: if isActiveUser()
+        && isValidId(ratingId)
+        && isValidRating(incoming())
+        && incoming().userId == request.auth.uid
+        && ratingId == (incoming().movieId + '_' + request.auth.uid)
+        && exists(/databases/$(database)/documents/movies/$(incoming().movieId))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isActiveUser()
+        && isValidId(ratingId)
+        && isValidRating(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().movieId == existing().movieId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['score', 'updatedAt']);
+
+      allow delete: if isActiveUser()
+        && isValidId(ratingId)
+        && existing().userId == request.auth.uid;
+    }
+
+    match /comments/{commentId} {
+      allow get: if isValidId(commentId) && (existing().status == 'visible' || isAdminOrSuper());
+      allow list: if resource.data.status == 'visible' || isAdminOrSuper();
+
+      allow create: if isActiveUser()
+        && isValidId(commentId)
+        && isValidComment(incoming())
+        && incoming().id == commentId
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'visible'
+        && exists(/databases/$(database)/documents/movies/$(incoming().movieId))
+        && incoming().createdAt == request.time;
+
+      allow update: if isEmailVerified()
+        && isValidId(commentId)
+        && isValidComment(incoming())
+        && incoming().id == existing().id
+        && incoming().movieId == existing().movieId
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && (
+          (isAdminOrSuper() && incoming().diff(existing()).affectedKeys().hasOnly(['status']))
+          ||
+          (
+            isActiveUser()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['likesCount'])
+          )
+          ||
+          (
+            isActiveUser()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['reportsCount'])
+          )
+        );
+
+      allow delete: if isSignedIn()
+        && isValidId(commentId)
+        && (
+          isAdminOrSuper()
+          || (isActiveUser() && existing().userId == request.auth.uid)
+        );
+    }
+
+    match /comment_likes/{likeId} {
+      allow get: if isSignedIn() && isValidId(likeId) && (existing().userId == request.auth.uid || isAdminOrSuper());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdminOrSuper());
+
+      allow create: if isActiveUser()
+        && isValidId(likeId)
+        && isValidCommentReaction(incoming())
+        && incoming().userId == request.auth.uid
+        && likeId == (incoming().commentId + '_' + request.auth.uid)
+        && exists(/databases/$(database)/documents/comments/$(incoming().commentId))
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isActiveUser()
+        && isValidId(likeId)
+        && existing().userId == request.auth.uid;
+    }
+
+    match /comment_reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && (existing().userId == request.auth.uid || isAdminOrSuper());
+      allow list: if isAdminOrSuper() || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if isActiveUser()
+        && isValidId(reportId)
+        && isValidCommentReaction(incoming())
+        && incoming().userId == request.auth.uid
+        && reportId == (incoming().commentId + '_' + request.auth.uid)
+        && exists(/databases/$(database)/documents/comments/$(incoming().commentId))
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isAdminOrSuper() && isValidId(reportId);
+    }
+
+    match /activity_logs/{logId} {
+      allow get: if isAdminOrSuper() && isValidId(logId);
+      allow list: if isAdminOrSuper();
+
+      allow create: if isEmailVerified()
+        && isValidId(logId)
+        && isValidActivityLog(incoming())
+        && incoming().createdAt == request.time
+        && !isDeletedAccount(request.auth.uid)
+        && (
+          (
+            incoming().userId == request.auth.uid
+            && incoming().eventType in ['register', 'login', 'watch', 'rate', 'comment']
+            && (!userExists(request.auth.uid) || userData(request.auth.uid).status == 'active')
+          )
+          ||
+          (
+            isSuperAdmin()
+            && incoming().eventType in ['role_change', 'status_change', 'account_deleted', 'account_restored']
+          )
+        );
+
+      allow update, delete: if false;
+    }
+
+    match /media_assets/{assetId} {
+      allow get: if isValidId(assetId);
+      allow list: if isAdminOrSuper() || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+
+      allow create: if isActiveUser()
+        && isValidId(assetId)
+        && isValidMediaAsset(incoming())
+        && incoming().id == assetId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && (incoming().folder in ['avatars', 'banners'] || isAdminOrSuper());
+
+      allow update: if false;
+
+      allow delete: if isValidId(assetId)
+        && (isAdminOrSuper() || (isActiveUser() && existing().ownerId == request.auth.uid));
+    }
+
+    match /media_chunks/{chunkId} {
+      allow get: if isValidId(chunkId);
+      allow list: if isAdminOrSuper() || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+
+      allow create: if isActiveUser()
+        && isValidId(chunkId)
+        && isValidMediaChunk(incoming())
+        && incoming().ownerId == request.auth.uid
+        && chunkId == (incoming().assetId + '_' + string(incoming().index))
+        && exists(/databases/$(database)/documents/media_assets/$(incoming().assetId))
+        && get(/databases/$(database)/documents/media_assets/$(incoming().assetId)).data.ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isValidId(chunkId)
+        && (isAdminOrSuper() || (isActiveUser() && existing().ownerId == request.auth.uid));
+    }
+  }
+}
